@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Smoke test Apache container
+        run: |
+          docker run --detach --rm --name apache-template-ci \
+            --publish 127.0.0.1:8080:80 \
+            --volume "$PWD/htdocs:/usr/local/apache2/htdocs:ro" httpd:latest
+          trap 'docker stop apache-template-ci >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8080/ -o /tmp/page.html; then
+              test -s /tmp/page.html
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs apache-template-ci
+          exit 1
